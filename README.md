@@ -53,6 +53,10 @@ The host name resolves over mDNS (avahi). Use the IP address if mDNS does not wo
 ISO keeps no state, so it generates new host keys on every boot. SSH warns about a
 changed host key after each reboot.
 
+`script/ssh` connects with host key checking disabled (`StrictHostKeyChecking=no`,
+`UserKnownHostsFile=/dev/null`), which is the short way to get in after a reboot.
+Override the target with `B2I_SSH_HOST` and `B2I_SSH_USER`.
+
 ## Monitoring
 
 The console has tools to inspect the server state:

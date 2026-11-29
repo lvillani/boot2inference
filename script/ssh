@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+#
+# SSH into the boot2inference server.
+#
+# The ISO is stateless: it re-generates host keys on every boot. SSH warns about
+# a changed host key and refuses to connect. This script disables host key
+# checking completely.
+#
+# Usage: script/ssh [command...]
+#
+# Override the target with B2I_SSH_HOST and B2I_SSH_USER.
+
+set -Eeuo pipefail
+IFS=$'\n\t'
+
+B2I_SSH_HOST="${B2I_SSH_HOST:-boot2inference.local}"
+B2I_SSH_USER="${B2I_SSH_USER:-root}"
+
+exec ssh \
+  -o StrictHostKeyChecking=no \
+  -o UserKnownHostsFile=/dev/null \
+  "$B2I_SSH_USER@$B2I_SSH_HOST" \
+  "$@"
