@@ -31,6 +31,6 @@ fi
 
 cd "$TOP_LEVEL"
 
-nix run .#nom -- build --impure .#nixosConfigurations.boot2inference.config.system.build.isoImage
+nix run .#rom -- build .#nixosConfigurations.boot2inference.config.system.build.isoImage -- --impure
 
 realpath result/iso/*.iso

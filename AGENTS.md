@@ -16,7 +16,7 @@ numtide/blueprint flake. Convention-based:
   wifi, ssh, autologin).
 - `overlays/llama-cpp-vulkan.nix` — builds `llama-cpp-vulkan` from the Unsloth tree.
 - `packages/*.nix` — flake packages. `llama-models.nix` pins model GGUFs and their
-  parameters; `nom.nix` wraps nix-output-monitor.
+  parameters; `rom.nix` wraps rom.
 - `script/` — build and flash entry points.
 
 ## Conventions
