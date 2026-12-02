@@ -14,7 +14,6 @@ numtide/blueprint flake. Convention-based:
 
 - `hosts/boot2inference/configuration.nix` — the NixOS config (llama-cpp service, avahi,
   wifi, ssh, autologin).
-- `overlays/llama-cpp-vulkan.nix` — builds `llama-cpp-vulkan` from the Unsloth tree.
 - `packages/*.nix` — flake packages. `llama-models.nix` pins model GGUFs and their
   parameters; `rom.nix` wraps rom.
 - `script/` — build and flash entry points.
