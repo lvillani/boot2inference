@@ -32,7 +32,7 @@ in
     pkgs.jq
     pkgs.llama-cpp-vulkan
     pkgs.lm_sensors
-    pkgs.nvtopPackages.amd
+    pkgs.nvtop
     pkgs.pciutils
     pkgs.vulkan-tools
     pkgs.wpa_supplicant
