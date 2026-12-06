@@ -20,6 +20,7 @@ numtide/blueprint flake. Convention-based:
 
 ## Conventions
 
+- Run `nix fmt` after you edit a Nix file. It runs nixfmt over the flake.
 - Hardware-specific constants (ngl, context size, model set) assume the README target
   machine. Change them only with that trade-off in mind.
 - Keep model lists sorted alphabetically, not appended to the end: the model
