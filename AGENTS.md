@@ -3,6 +3,9 @@
 NixOS flake that builds a boot-only ISO which runs a llama.cpp server on one tuned
 gaming PC (Ryzen 5 3600, RX 9070 16 GB). Details in `README.md`.
 
+The agent's machine is not the target. Take every hardware fact from `README.md` and
+from the config; do not probe the local machine for GPU, CPU, or memory facts.
+
 ## Builds
 
 The user runs builds. Agents edit, inspect, and check the source files, then give the
