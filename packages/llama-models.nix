@@ -54,9 +54,8 @@ let
     # layers cost about 25% of decode speed. Do not raise the number past 6: layers 6
     # and 7 run three times per token. The 14.7 GiB total leaves 0.8 GiB of headroom.
     #
-    # If the service still runs out of VRAM, the fallback order is in
-    # docs/vram-budget.md. Keep the KV cache at q8_0 for as long as it fits, because
-    # q4_0 V hurts long-context recall. The 0.6 GiB vision encoder stays on the CPU.
+    # Keep the KV cache at q8_0 for as long as it fits, because q4_0 V hurts
+    # long-context recall. The 0.6 GiB vision encoder stays on the CPU.
     #
     # DSpark costs 0.84 GiB and the 4-layer offload leaves 0.76 GiB, so the drafter
     # needs n-cpu-moe = 5, which frees 0.55 GiB more and returns 0.34 GiB of headroom.
