@@ -36,36 +36,53 @@ let
     # physical layers need 48 KV cache slots. 8 slots hold full attention: layer 5,
     # layer 11 three times, layer 17 three times, layer 23. They need 2.1 GiB of KV
     # cache at 128K with q8_0 keys and values. The other 40 slots use the 1024-token
-    # sliding window and need only 0.09 GiB. The dense relative bias adds 0.79 GiB of
-    # scratch at 128 query rows. llama.cpp 1.1.0 has no banded flash attention for this
-    # bias on Vulkan, and its dense fallback covers the whole ubatch, so ubatch-size
-    # caps it. A 512-token ubatch needs four times as much and does not fit in the
-    # headroom below.
+    # sliding window and need only 0.09 GiB.
     #
-    # That is 16.3 GiB with every layer on the GPU, over the 15.5 GiB ceiling of the
-    # card, so the model spilled into system memory and the kernel killed it at about
-    # 32K tokens.
+    # llama.cpp 1.1.1 has indexed (compact) relative bias in flash attention on Vulkan
+    # (llama.cpp PR 32898). The graph gives one index per query and key pair, so flash
+    # attention stays on. The bias table is [1025, 24, n_tokens]. Version 1.1.0 built a
+    # dense bias mask of [heads, n_kv, n_tokens] instead. The dense mask needed 0.79 GiB
+    # at 128 rows and grew with ubatch-size. The index tensor needs 0.06 GiB at 128 rows
+    # and 0.25 GiB at 512 rows. The table needs 0.01 GiB and the full-attention mask
+    # 0.03 GiB at 128 rows.
+    #
+    # Every layer on the GPU needs about 15.6 GiB at 128 rows. That is over the working
+    # ceiling of the card. Do not try it: the model spills into system memory and the
+    # kernel kills it.
     #
     # n-cpu-moe = 4 moves the expert weights of layers 0-3 to the CPU and frees 1.5 GiB
-    # of VRAM (0.36 GiB for layer 0, 0.38 GiB for each of layers 1-3). These layers are
-    # the prelude, so each one runs once per token. llama-bench on the target machine
-    # gives 70.08 +- 4.70 t/s with the experts of all layers on the GPU and 33.87 +-
-    # 0.96 t/s with the experts of the first 5 layers in RAM (2.1 GiB freed), so 4
-    # layers cost about 25% of decode speed. Do not raise the number past 6: layers 6
-    # and 7 run three times per token. The 14.7 GiB total leaves 0.8 GiB of headroom.
+    # (0.36 GiB for layer 0, 0.38 GiB for each of layers 1-3). These layers are the
+    # prelude, so each one runs once per token. Do not raise the number past 6: layers
+    # 6 and 7 run three times per token.
+    #
+    # Measured on the target with llama.cpp 1.1.1. Short context is 640 tokens. Depth
+    # is 128K. Each row gives tg128 and pp512 in t/s.
+    #
+    #   n-cpu-moe = 4, ubatch 128, short:   38.32 tg, 367.61 pp
+    #   n-cpu-moe = 3, ubatch 128, short:   44.91 tg, 441.46 pp
+    #   n-cpu-moe = 2, ubatch 128, short:   48.04 tg, 487.44 pp
+    #   n-cpu-moe = 3, ubatch 512, depth:   30.61 tg, 420.24 pp
+    #   n-cpu-moe = 2, ubatch 512, depth:   33.10 tg, 346.39 +- 117.18 pp
+    #
+    # The n-cpu-moe = 2 prefill number had one slow repetition. Its decode gain is
+    # stable. ubatch 512 gives most of the prefill gain at depth: n-cpu-moe = 4 with
+    # ubatch 128 reached 106.41 t/s pp.
+    #
+    # A llama-server load at 128K with n-cpu-moe = 2 and ubatch 512 used 14.89 GiB of
+    # the 15.92 GiB of VRAM. That leaves 0.6 GiB to the 15.5 GiB working ceiling.
+    # n-cpu-moe = 3 gives about 0.4 GiB more headroom.
     #
     # Keep the KV cache at q8_0 for as long as it fits, because q4_0 V hurts
     # long-context recall. The 0.6 GiB vision encoder stays on the CPU.
     #
-    # DSpark costs 0.84 GiB and the 4-layer offload leaves 0.76 GiB, so the drafter
-    # needs n-cpu-moe = 5, which frees 0.55 GiB more and returns 0.34 GiB of headroom.
-    # Layer 5 holds full attention, so that offload is as expensive per token as two
-    # prelude layers. The drafter also loses speed: llama-bench gives 33.87 t/s with the
-    # same CPU offload and no drafter, but llama-server with the drafter reached only
-    # 10-15 t/s. Unsloth measures a 1.11x to 1.17x gain on a fully offloaded B200, so
-    # the loss is specific to this build and backend. Re-test it after a llama.cpp or
-    # Mesa upgrade, with and without the drafter at the same n-cpu-moe, before you pin
-    # it again.
+    # DSpark costs 0.84 GiB. It does not fit at n-cpu-moe = 2 (15.7 GiB), so it needs
+    # n-cpu-moe = 4 (14.1 GiB plus the drafter, 0.5 GiB of headroom). Layer 5 holds
+    # full attention, so an extra CPU layer is as expensive per token as two prelude
+    # layers. The drafter also lost speed on 1.1.0: llama-bench gives 33.87 t/s with
+    # the same CPU offload and no drafter, but llama-server with the drafter reached
+    # only 10-15 t/s. Unsloth measures a 1.11x to 1.17x gain on a fully offloaded B200,
+    # so the loss is specific to that build and backend. Re-test it on 1.1.1 with and
+    # without the drafter at the same n-cpu-moe before you pin it.
     #
     # The model card gives temp 1.0, top-p 1.0, top-k off and min-p 0.
     [${inklingModelName}]
@@ -77,7 +94,7 @@ let
     flash-attn = true
     jinja = true
     min-p = 0
-    n-cpu-moe = 4
+    n-cpu-moe = 2
     n-gpu-layers = all
     no-mmproj-offload = true
     presence-penalty = 0
@@ -85,7 +102,7 @@ let
     temp = 1.0
     top-k = 0
     top-p = 1.0
-    ubatch-size = 128
+    ubatch-size = 512
 
   '';
 in
