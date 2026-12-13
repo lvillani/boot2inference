@@ -6,6 +6,12 @@ gaming PC (Ryzen 5 3600, RX 9070 16 GB). Details in `README.md`.
 The agent's machine is not the target. Take every hardware fact from `README.md` and
 from the config; do not probe the local machine for GPU, CPU, or memory facts.
 
+## Model files
+
+GGUF files are multi-GB binaries. Work from `packages/llama-models.nix` and the
+README for model facts. To inspect a GGUF, use `ls -l`, `stat`, or `xxd`/`head` on a
+small slice. `cat`, `read`, or any full-file load into memory OOMs the agent.
+
 ## Builds
 
 The user runs builds. Agents edit, inspect, and check the source files, then give the
