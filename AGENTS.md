@@ -6,6 +6,13 @@ gaming PC (Ryzen 5 3600, RX 9070 16 GB). Details in `README.md`.
 The agent's machine is not the target. Take every hardware fact from `README.md` and
 from the config; do not probe the local machine for GPU, CPU, or memory facts.
 
+## Context window
+
+The 128K context window is fixed: `ctx-size = 131072` is a requirement, not a
+parameter to trade. Make a model fit at 128K by freeing VRAM instead: raise
+`n-cpu-moe`, keep the vision encoder on the CPU, drop the drafter, or take a smaller
+quant. State the VRAM cost you traded when you propose the change.
+
 ## Model files
 
 GGUF files are multi-GB binaries. Work from `packages/llama-models.nix` and the
@@ -30,8 +37,8 @@ numtide/blueprint flake. Convention-based:
 ## Conventions
 
 - Run `nix fmt` after you edit a Nix file. It runs nixfmt over the flake.
-- Hardware-specific constants (ngl, context size, model set) assume the README target
-  machine. Change them only with that trade-off in mind.
+- Hardware-specific constants (ngl, model set) assume the README target machine.
+  Change them only with that trade-off in mind.
 - Keep model lists sorted alphabetically, not appended to the end: the model
   section in `README.md`, the models in `packages/llama-models.nix`, and any
   other model list. Insert new models at their sorted position.
