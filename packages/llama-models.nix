@@ -75,14 +75,25 @@ let
     # Keep the KV cache at q8_0 for as long as it fits, because q4_0 V hurts
     # long-context recall. The 0.6 GiB vision encoder stays on the CPU.
     #
-    # DSpark costs 0.84 GiB. It does not fit at n-cpu-moe = 2 (15.7 GiB), so it needs
-    # n-cpu-moe = 4 (14.1 GiB plus the drafter, 0.5 GiB of headroom). Layer 5 holds
-    # full attention, so an extra CPU layer is as expensive per token as two prelude
-    # layers. The drafter also lost speed on 1.1.0: llama-bench gives 33.87 t/s with
-    # the same CPU offload and no drafter, but llama-server with the drafter reached
-    # only 10-15 t/s. Unsloth measures a 1.11x to 1.17x gain on a fully offloaded B200,
-    # so the loss is specific to that build and backend. Re-test it on 1.1.1 with and
-    # without the drafter at the same n-cpu-moe before you pin it.
+    # DSpark loads and accepts in llama.cpp 1.1.1, but it is slower on this Vulkan
+    # target. Measured with llama-server at 128K context, q8_0 KV, ubatch-size 512,
+    # two prompts (322 and 365 tokens), three seeds, 128 generated tokens, temp 1.0,
+    # top-p 1.0, top-k 0 and min-p 0. Each row gives median t/s and peak VRAM.
+    #
+    #   Short context, no drafter, n-cpu-moe = 2:   39.13 t/s, 14.67 GiB
+    #   Short context, no drafter, n-cpu-moe = 4:   35.39 t/s, 13.91 GiB
+    #   Short context, DSpark nmax 2, n-cpu-moe = 4: 25.22 t/s, 15.60 GiB
+    #   Short context, DSpark nmax 2, low-VRAM draft: 25.94 t/s, 15.00 GiB
+    #   Near-128K, no drafter, n-cpu-moe = 2:       33.21 t/s, 15.15 GiB
+    #   Near-128K, DSpark nmax 2, low-VRAM draft:   25.37 t/s, 15.83 GiB
+    #
+    # The low-VRAM draft uses q8_0 draft KV and spec-draft-n-ubatch 128. Higher
+    # spec-draft-n-max (3, 5, 7) and probabilistic draft sampling were slower. The
+    # default drafter costs about 1.7 GiB at 128K context, not 0.84 GiB, and the
+    # low-VRAM setup still leaves only 98 MiB below the card's 15.92 GiB total.
+    # Unsloth measures a 1.11x to 1.17x gain on a fully offloaded B200, so the loss
+    # is specific to this build and backend. Do not pin DSpark: keep n-cpu-moe = 2
+    # without a drafter.
     #
     # The model card gives temp 1.0, top-p 1.0, top-k off and min-p 0.
     [${inklingModelName}]
