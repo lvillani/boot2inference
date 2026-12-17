@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+#
+# Create the Secure Boot keys and publish them to 1Password.
+#
+# The script does three things:
+#   1. Create the sbctl keys if they do not exist.
+#   2. Export the .auth enrollment files.
+#   3. Create the 1Password item that script/build and the target machine use.
+#
+# Usage: script/secureboot-keys
+#
+# Environment:
+#   B2I_SB_KEY_DIR  sbctl database directory. Default: build in the project directory.
+#   B2I_SB_VAULT    Vault name. Default: Private.
+#   B2I_SB_ITEM     Item title. Default: boot2inference-secureboot.
+#   B2I_SB_FORCE    Set to 1 to delete and recreate an existing item.
+
+set -Eeuo pipefail
+IFS=$'\n\t'
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+TOP_LEVEL="$(cd "$HERE/../" && pwd)"
+
+B2I_SB_KEY_DIR="${B2I_SB_KEY_DIR:-}"
+B2I_SB_VAULT="${B2I_SB_VAULT:-Private}"
+B2I_SB_ITEM="${B2I_SB_ITEM:-boot2inference-secureboot}"
+B2I_SB_FORCE="${B2I_SB_FORCE:-0}"
+
+die() {
+  echo "Error: $*" >&2
+  exit 1
+}
+
+command -v op >/dev/null || die "op cli not found"
+command -v python3 >/dev/null || die "python3 not found"
+
+if command -v sbctl >/dev/null; then
+  SBCTL=(sbctl)
+else
+  SBCTL=("$(nix build --no-link --print-out-paths --inputs-from "$TOP_LEVEL" nixpkgs#sbctl)/bin/sbctl")
+fi
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+KEY_DIR="$(realpath -m -- "${B2I_SB_KEY_DIR:-$TOP_LEVEL/build}")"
+
+DB_KEY="$KEY_DIR/keys/db/db.key"
+DB_CERT="$KEY_DIR/keys/db/db.pem"
+
+cat > "$WORK/sbctl.conf" <<EOF
+keydir: $KEY_DIR/keys
+guid: $KEY_DIR/GUID
+files_db: $KEY_DIR/files.json
+bundles_db: $KEY_DIR/bundles.json
+EOF
+SBCTL+=(--config "$WORK/sbctl.conf")
+
+if [[ ! -f "$DB_KEY" ]]; then
+  echo "Creating the Secure Boot keys"
+  "${SBCTL[@]}" create-keys
+fi
+
+echo "Exporting the enrollment files"
+(
+  cd "$WORK"
+  "${SBCTL[@]}" enroll-keys --microsoft --export auth
+)
+
+echo "Reading the database key and certificate"
+install -m 600 -- "$DB_KEY" "$WORK/db.key"
+install -m 644 -- "$DB_CERT" "$WORK/db.pem"
+
+if op item get "$B2I_SB_ITEM" --vault "$B2I_SB_VAULT" >/dev/null 2>&1; then
+  [[ "$B2I_SB_FORCE" == "1" ]] \
+    || die "item '$B2I_SB_ITEM' exists in vault '$B2I_SB_VAULT'; set B2I_SB_FORCE=1 to replace it"
+  echo "Deleting the existing item"
+  op item delete "$B2I_SB_ITEM" --vault "$B2I_SB_VAULT"
+fi
+
+echo "Creating the 1Password item"
+python3 - "$WORK/db.key" "$WORK/db.pem" "$B2I_SB_ITEM" <<'PY' | op item create --vault "$B2I_SB_VAULT" -
+import json
+import sys
+
+key_path, cert_path, title = sys.argv[1:4]
+with open(key_path, "r", encoding="utf-8") as f:
+    key = f.read()
+with open(cert_path, "r", encoding="utf-8") as f:
+    cert = f.read()
+
+item = {
+    "title": title,
+    "category": "SECURE_NOTE",
+    "fields": [
+        {
+            "id": "notesPlain",
+            "type": "STRING",
+            "purpose": "NOTES",
+            "label": "notesPlain",
+            "value": "Secure Boot keys for the boot2inference ISO. "
+            "The db key and db cert fields are used by script/build. "
+            "The .auth files are for enrollment on the target machine.",
+        },
+        {"id": "db_key", "type": "CONCEALED", "label": "db key", "value": key},
+        {"id": "db_cert", "type": "STRING", "label": "db cert", "value": cert},
+    ],
+}
+json.dump(item, sys.stdout)
+PY
+
+echo "Attaching the enrollment files"
+op item edit "$B2I_SB_ITEM" --vault "$B2I_SB_VAULT" \
+  "[file]=$WORK/PK.auth" \
+  "[file]=$WORK/KEK.auth" \
+  "[file]=$WORK/db.auth"
+
+echo "Done. Item: $B2I_SB_ITEM ($B2I_SB_VAULT)"
+echo "Check the key with: op read 'op://$B2I_SB_VAULT/$B2I_SB_ITEM/db key'"

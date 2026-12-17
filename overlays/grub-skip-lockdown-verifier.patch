@@ -1,0 +1,20 @@
+GRUB's lockdown verifier returns GRUB_VERIFY_FLAGS_DEFER_AUTH for kernels and
+modules under UEFI Secure Boot, expecting the shim_lock verifier to check
+them. The ISO has no shim and passes --disable-shim-lock, so no verifier
+answers and GRUB rejects the signed kernel with "verification requested but
+nobody cares". Return GRUB_ERR_NONE directly instead.
+
+diff --git a/grub-core/kern/lockdown.c b/grub-core/kern/lockdown.c
+--- a/grub-core/kern/lockdown.c
++++ b/grub-core/kern/lockdown.c
+@@ -52,10 +52,6 @@ lockdown_verifier_init (grub_file_t io __attribute__ ((unused)),
+     case GRUB_FILE_TYPE_ACPI_TABLE:
+     case GRUB_FILE_TYPE_DEVICE_TREE_IMAGE:
+     case GRUB_FILE_TYPE_FONT:
+-      *flags = GRUB_VERIFY_FLAGS_DEFER_AUTH;
+-
+-      /* Fall through. */
+-
+     default:
+       return GRUB_ERR_NONE;
+     }

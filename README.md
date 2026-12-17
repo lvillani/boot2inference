@@ -28,6 +28,16 @@ assumes these parts.
 
 - [Unsloth Inkling 2 Mini](https://unsloth.ai/docs/models/inkling-2-mini).
 
+## Secure Boot
+
+The ISO boots with Secure Boot enabled. It uses your own keys and keeps the
+Microsoft keys, so Windows still boots.
+
+`script/build` signs the EFI boot loader and the kernel with the key from 1Password. The
+one-time key enrollment happens on the target machine. See
+[docs/secure-boot.md](docs/secure-boot.md) for the steps, the security scope, and
+troubleshooting.
+
 ## Remote access
 
 The ISO runs an SSH server for the `root` user. It accepts public keys only: password

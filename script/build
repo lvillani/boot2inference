@@ -3,6 +3,11 @@
 set -Eeuo pipefail
 IFS=$'\n\t'
 
+die() {
+  echo "Error: $*" >&2
+  exit 1
+}
+
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TOP_LEVEL="$(cd "$HERE/../" && pwd)"
 
@@ -10,12 +15,51 @@ B2I_WIFI_ENABLE="${B2I_WIFI_ENABLE:-0}"
 B2I_WIFI_SSID_REF="${B2I_WIFI_SSID_REF:-op://Private/boot2inference-wifi/ssid}"
 B2I_WIFI_PSK_REF="${B2I_WIFI_PSK_REF:-op://Private/boot2inference-wifi/password}"
 B2I_SSH_PUBKEY_REF="${B2I_SSH_PUBKEY_REF:-op://Private/boot2inference-ssh/public key}"
+B2I_SB_KEY_REF="${B2I_SB_KEY_REF:-op://Private/boot2inference-secureboot/db key}"
+B2I_SB_CERT_REF="${B2I_SB_CERT_REF:-op://Private/boot2inference-secureboot/db cert}"
 
-if [[ "$B2I_WIFI_ENABLE" == "1" || -z "${B2I_SSH_PUBKEY:-}" ]]; then
-  command -v op >/dev/null || {
-    echo "error: op cli not found (set B2I_WIFI_ENABLE=0 and B2I_SSH_PUBKEY to build without 1password)" >&2
-    exit 1
-  }
+rom() {
+  nix run .#rom -- "$@"
+}
+
+build_path() {
+  local installable="$1"
+  local output
+  local line
+  local result=""
+
+  # rom writes its progress and logs to stderr, so only the output path goes into the
+  # variable and the build output stays visible.
+  output="$(rom build "$installable" -- --impure --no-link --print-out-paths)"
+  while IFS= read -r line; do
+    if [[ "$line" == /nix/store/* ]]; then
+      result="$line"
+    fi
+  done <<< "$output"
+  [[ -n "$result" ]] || die "rom did not print an output path for $installable"
+  printf '%s\n' "$result"
+}
+
+# Do not let a stale signing directory from the caller leak into the unsigned build.
+unset B2I_SIGNED_DIR
+
+if [[ -n "${B2I_SB_KEY:-}" && -z "${B2I_SB_CERT:-}" ]] \
+  || [[ -z "${B2I_SB_KEY:-}" && -n "${B2I_SB_CERT:-}" ]]; then
+  die "set both B2I_SB_KEY and B2I_SB_CERT, or neither"
+fi
+
+if [[ "$B2I_WIFI_ENABLE" == "1" || -z "${B2I_SSH_PUBKEY:-}" || -z "${B2I_SB_KEY:-}" ]]; then
+  command -v op >/dev/null || die "op cli not found (export the B2I_* variables to build without 1password)"
+fi
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
+if [[ -z "${B2I_SB_KEY:-}" ]]; then
+  B2I_SB_KEY="$WORK/db.key"
+  B2I_SB_CERT="$WORK/db.pem"
+  op read "$B2I_SB_KEY_REF" > "$B2I_SB_KEY"
+  op read "$B2I_SB_CERT_REF" > "$B2I_SB_CERT"
 fi
 
 if [[ "$B2I_WIFI_ENABLE" == "1" ]]; then
@@ -29,8 +73,23 @@ if [[ -z "${B2I_SSH_PUBKEY:-}" ]]; then
   export B2I_SSH_PUBKEY
 fi
 
+[[ -r "$B2I_SB_KEY" ]] || die "cannot read the Secure Boot key $B2I_SB_KEY; check B2I_SB_KEY_REF or B2I_SB_KEY"
+[[ -r "$B2I_SB_CERT" ]] || die "cannot read the Secure Boot certificate $B2I_SB_CERT; check B2I_SB_CERT_REF or B2I_SB_CERT"
+B2I_SB_KEY="$(realpath -e -- "$B2I_SB_KEY")"
+B2I_SB_CERT="$(realpath -e -- "$B2I_SB_CERT")"
+
 cd "$TOP_LEVEL"
 
-nix run .#rom -- build .#nixosConfigurations.boot2inference.config.system.build.isoImage -- --impure
+echo "Building the unsigned EFI boot image and kernel"
+INPUTS="$(build_path .#nixosConfigurations.boot2inference.config.system.build.signingInputs)"
+
+echo "Signing the EFI boot image and kernel"
+SIGNED="$WORK/signed"
+nix run .#sign-image -- "$INPUTS" "$SIGNED" "$B2I_SB_KEY" "$B2I_SB_CERT"
+
+export B2I_SIGNED_DIR="$SIGNED"
+
+echo "Building the signed ISO"
+rom build .#nixosConfigurations.boot2inference.config.system.build.isoImage -- --impure
 
 realpath result/iso/*.iso

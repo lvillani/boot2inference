@@ -14,6 +14,7 @@ let
 in
 {
   imports = [
+    ./secureboot.nix
     (inputs.nixpkgs + "/nixos/modules/installer/cd-dvd/iso-image.nix")
     (inputs.nixpkgs + "/nixos/modules/profiles/minimal.nix")
   ];
@@ -34,6 +35,7 @@ in
     pkgs.lm_sensors
     pkgs.nvtop
     pkgs.pciutils
+    pkgs.sbctl
     pkgs.vulkan-tools
     pkgs.wpa_supplicant
   ];
