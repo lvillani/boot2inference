@@ -26,7 +26,8 @@ assumes these parts.
 
 ## Included Models
 
-- [Unsloth Inkling 2 Mini](https://unsloth.ai/docs/models/inkling-2-mini).
+- [Unsloth Inkling 2 Mini](https://unsloth.ai/docs/models/inkling-2-mini);
+- [Unsloth Muse Glimmer 1.5](https://unsloth.ai/docs/models/muse-glimmer).
 
 ## Secure Boot
 
