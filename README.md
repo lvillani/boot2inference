@@ -22,7 +22,7 @@ assumes these parts.
 | CPU         | AMD Ryzen 5 3600, 6 cores / 12 threads, Zen 2                |                    |
 | RAM         | 16 GB, 2 × 8 GB Corsair Vengeance DDR4, rated 3200 MT/s CL16 | XMP off            |
 | GPU         | ASUS Prime Radeon RX 9070 EVO OC, 16 GB VRAM                 | Runs in quiet mode |
-| Motherboard | ASUS TUF GAMING B550-PLUS WIFI II                            | BIOS 3644          |
+| Motherboard | ASUS TUF GAMING B550-PLUS WIFI II                            |                    |
 
 ## Included Models
 
